@@ -1,0 +1,33 @@
+name: Uptime
+
+on:
+  schedule:
+    - cron: "*/10 * * * *"    # every 10 minutes (GitHub may start a scheduled run a few minutes late)
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+
+concurrency:
+  group: uptime
+  cancel-in-progress: false
+
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check the sites
+        id: check
+        continue-on-error: true
+        run: bash scripts/check.sh
+      - name: Open, update or close the outage issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+          FAILED: ${{ steps.check.outcome == 'failure' }}
+        run: bash scripts/alert.sh
+      - name: Fail the run while something is down
+        if: steps.check.outcome == 'failure'
+        run: exit 1

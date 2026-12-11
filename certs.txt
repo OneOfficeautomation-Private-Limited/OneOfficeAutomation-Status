@@ -1,0 +1,7 @@
+# Host names whose HTTPS certificate must have at least CERT_MIN_DAYS (default 14) days left.
+oneofficeautomation.com
+www.oneofficeautomation.com
+docs.oneofficeautomation.com
+downloads.oneofficeautomation.com
+support.oneofficeautomation.com
+store.oneofficeautomation.com

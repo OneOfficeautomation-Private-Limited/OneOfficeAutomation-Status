@@ -1,0 +1,12 @@
+# What the uptime check asks for. One check per line: name, address, the status codes that count as up
+# (several with |), and optionally text the page must contain. Lines starting with # are ignored.
+# Content pages answer 401 while the owner-only sign-in gate is on, 200 once it is off: both count as up.
+website-health   https://oneofficeautomation.com/api/health        200      "ok":true
+website          https://oneofficeautomation.com/                  200
+docs             https://docs.oneofficeautomation.com/             200
+docs-content     https://docs.oneofficeautomation.com/latest/      200|401
+downloads        https://downloads.oneofficeautomation.com/        200
+support          https://support.oneofficeautomation.com/          200
+support-content  https://support.oneofficeautomation.com/help      200|401
+store            https://store.oneofficeautomation.com/            200
+store-content    https://store.oneofficeautomation.com/items       200|401
