@@ -20,7 +20,7 @@ probe() { # <url> <codes> [text]: prints the status code; returns 0 when up
 
 cert_days() { # <host>: days until the certificate expires (empty when it cannot be read)
   local end
-  end="$(echo | openssl s_client -servername "$1" -connect "$1:443" 2>/dev/null | openssl x509 -noout -enddate 2>/dev/null | cut -d= -f2)"
+  end="$(timeout 15 openssl s_client -servername "$1" -connect "$1:443" </dev/null 2>/dev/null | openssl x509 -noout -enddate 2>/dev/null | cut -d= -f2)"
   [ -n "$end" ] || return 0
   echo $(( ($(date -d "$end" +%s) - $(date +%s)) / 86400 ))
 }
