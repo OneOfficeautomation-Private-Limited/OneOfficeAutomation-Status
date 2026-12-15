@@ -1,0 +1,19 @@
+#!/usr/bin/env bash
+# Fake openssl for the tests: never touches the network. "s_client" answers for a host named in $FAKE_DIR/certs/<host>
+# (the file holds the certificate's end date); "x509 -enddate" turns that answer into notAfter=<date>.
+case "${1:-}" in
+  s_client)
+    host=""
+    while [ $# -gt 0 ]; do [ "$1" = -servername ] && host="${2:-}"; shift; done
+    printf '%s\n' "$host" >> "$FAKE_DIR/openssl.log"
+    [ -n "$host" ] && [ -f "$FAKE_DIR/certs/$host" ] || { echo "connect: no such host" >&2; exit 1; }
+    echo "CONNECTED(00000003)"
+    echo "FAKE-NOTAFTER=$(cat "$FAKE_DIR/certs/$host")"
+    ;;
+  x509)
+    end="$(sed -n 's/^FAKE-NOTAFTER=//p')"
+    [ -n "$end" ] || { echo "unable to load certificate" >&2; exit 1; }
+    echo "notAfter=$end"
+    ;;
+  *) echo "fake openssl: unexpected call: $*" >&2; exit 2 ;;
+esac

@@ -1,0 +1,17 @@
+name: Tests
+
+# Runs tests/run.sh: check.sh and alert.sh against fake curl, openssl, date, sleep and gh. No network, no issues opened.
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  scripts:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - run: bash tests/run.sh

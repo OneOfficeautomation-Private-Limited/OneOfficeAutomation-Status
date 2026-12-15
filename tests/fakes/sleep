@@ -1,0 +1,3 @@
+#!/usr/bin/env bash
+# Fake sleep for the tests: records how long the script wanted to wait and returns at once.
+printf '%s\n' "$*" >> "$FAKE_DIR/sleep.log"
