@@ -18,24 +18,39 @@ probe() { # <url> <codes> [text]: prints the status code; returns 0 when up
   [ -z "${3:-}" ] || grep -qF -- "$3" "$BODY"
 }
 
-cert_days() { # <host>: days until the certificate expires (empty when it cannot be read)
+cert_secs() { # <host>: seconds until the certificate expires, negative once expired (empty when it cannot be read)
   local end
   end="$(timeout 15 openssl s_client -servername "$1" -connect "$1:443" </dev/null 2>/dev/null | openssl x509 -noout -enddate 2>/dev/null | cut -d= -f2)"
   [ -n "$end" ] || return 0
-  echo $(( ($(date -d "$end" +%s) - $(date +%s)) / 86400 ))
+  echo $(( $(date -d "$end" +%s) - $(date +%s) ))
+}
+
+cert_problem() { # <host> <seconds left>: prints what is wrong with the certificate (nothing when it is fine)
+  local days=$(( $2 / 86400 ))
+  if [ "$2" -le 0 ]; then
+    if [ "$days" -eq 0 ]; then echo "certificate of $1 expired less than a day ago"
+    else echo "certificate of $1 expired $(( -days )) day(s) ago"; fi
+  elif [ "$days" -lt "$CERT_MIN_DAYS" ]; then
+    if [ "$days" -eq 0 ]; then echo "certificate of $1 expires in less than a day"
+    else echo "certificate of $1 expires in $days day(s)"; fi
+  fi
 }
 
 run_all() { # prints one line per failure: name|detail
-  local name url codes text code days host
-  while read -r name url codes text; do
+  local line name url codes text code secs problem host
+  # "|| [ -n ... ]" keeps a last line that has no final new line; a trailing CR (file saved on Windows) is dropped.
+  while IFS= read -r line || [ -n "$line" ]; do
+    read -r name url codes text <<< "${line%$'\r'}"
     [ -z "${name:-}" ] || [ "${name:0:1}" = "#" ] && continue
     code="$(probe "$url" "$codes" "$text")" || echo "$name|$url answered $code (wanted $codes${text:+ with \"$text\"})"
   done < "$HERE/checks.txt"
-  while read -r host; do
+  while IFS= read -r line || [ -n "$line" ]; do
+    read -r host <<< "${line%$'\r'}"
     [ -z "${host:-}" ] || [ "${host:0:1}" = "#" ] && continue
-    days="$(cert_days "$host")"
-    if [ -z "$days" ]; then echo "cert:$host|certificate of $host could not be read";
-    elif [ "$days" -lt "$CERT_MIN_DAYS" ]; then echo "cert:$host|certificate of $host expires in $days day(s)"; fi
+    secs="$(cert_secs "$host")"
+    if [ -z "$secs" ]; then echo "cert:$host|certificate of $host could not be read"; continue; fi
+    problem="$(cert_problem "$host" "$secs")"
+    [ -z "$problem" ] || echo "cert:$host|$problem"
   done < "$HERE/certs.txt"
 }
 

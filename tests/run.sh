@@ -198,7 +198,23 @@ test_cert_expired() {
   echo "old.example" > "$SB/certs.txt"; cert_in old.example -3
   run_check
   eq "$RC" 1 "exit code"
-  has "$REPORT_TEXT" '- **cert:old.example**: certificate of old.example expires in -3 day(s)' "report line"
+  has "$REPORT_TEXT" '- **cert:old.example**: certificate of old.example expired 3 day(s) ago' "report line"
+  lacks "$REPORT_TEXT" "expires in -" "no negative day count"
+}
+
+test_cert_expired_hours_ago() {
+  echo "old.example" > "$SB/certs.txt"
+  "$REAL_DATE" -u -d "@$(( FAKE_NOW - 7200 ))" '+%b %e %H:%M:%S %Y GMT' > "$FAKE_DIR/certs/old.example"
+  run_check
+  eq "$RC" 1 "exit code"
+  has "$REPORT_TEXT" '- **cert:old.example**: certificate of old.example expired less than a day ago' "report line"
+}
+
+test_cert_expires_within_a_day() {
+  echo "soon.example" > "$SB/certs.txt"; cert_in soon.example 0
+  run_check
+  eq "$RC" 1 "exit code"
+  has "$REPORT_TEXT" '- **cert:soon.example**: certificate of soon.example expires in less than a day' "report line"
 }
 
 test_cert_unreadable() {
@@ -263,6 +279,8 @@ test_last_line_without_newline_still_checked() {
   respond https://a.example/ 500; cert_in ok.example 60
   run_check
   eq "$RC" 1 "the last line counts even without a final new line"
+  has "$REPORT_TEXT" '- **site**: https://a.example/ answered 500 (wanted 200)' "last check line reported"
+  eq "$(cat "$FAKE_DIR/openssl.log")" $'ok.example\nok.example' "last host line looked at (first try + retry)"
 }
 
 test_windows_line_endings_in_checks() {
@@ -270,6 +288,20 @@ test_windows_line_endings_in_checks() {
   printf 'ok.example\r\n' > "$SB/certs.txt"; cert_in ok.example 60
   run_check
   eq "$RC" 0 "files saved with Windows line endings still pass"
+  eq "$(cat "$FAKE_DIR/curl.log")" "https://a.example/" "address asked without a CR"
+}
+
+test_windows_line_endings_and_no_final_newline() {
+  printf '# list\r\nsite https://a.example/ 200\r\nhealth https://h.example/api 200|401 "ok":true' > "$SB/checks.txt"
+  printf 'ok.example\r\nold.example' > "$SB/certs.txt"
+  respond https://a.example/ 200; respond https://h.example/api 200 '{"ok":false}'
+  cert_in ok.example 60; cert_in old.example -2
+  run_check
+  eq "$RC" 1 "exit code"
+  eq "$(printf '%s\n' "$REPORT_TEXT" | grep -c '^- ')" 2 "the last line of each file is reported, nothing else"
+  has "$REPORT_TEXT" '- **health**: https://h.example/api answered 200 (wanted 200|401 with ""ok":true")' "last check line, no CR"
+  has "$REPORT_TEXT" '- **cert:old.example**: certificate of old.example expired 2 day(s) ago' "last host line"
+  [[ "$REPORT_TEXT" != *$'\r'* ]] || fail "no CR in the report"
 }
 
 test_empty_files_pass() {
@@ -338,6 +370,13 @@ test_alert_comments_when_failure_name_is_part_of_old_one() {
   has "$GH_LOG" "issue | comment | 12" "comment added for the new failure list"
 }
 
+test_alert_comments_when_fewer_failures_than_reported() {
+  # was "docs website", now only "docs": the old title contains "docs", but the list changed
+  export FAILED=true FAKE_GH_OPEN=12 FAKE_GH_LAST="Down: docs website"
+  run_alert $'Still failing:\n\n- **docs**: https://d.example/ answered 500 (wanted 200)'
+  has "$GH_LOG" "issue | comment | 12 | --body | Now failing: docs\\n" "comment added for the shorter list"
+}
+
 test_alert_closes_open_issue_when_up() {
   export FAILED=false FAKE_GH_OPEN=12
   run_alert "All checks passed at 2026-12-15 00:00 UTC."
@@ -402,7 +441,9 @@ t "check: a certificate with plenty of days left passes" test_cert_valid
 t "check: a certificate with exactly 14 days left passes" test_cert_exactly_at_warning_limit_is_fine
 t "check: a certificate ending within 14 days fails" test_cert_expiring_within_window
 t "check: CERT_MIN_DAYS changes the warning window" test_cert_warning_window_from_env
-t "check: an expired certificate fails" test_cert_expired
+t "check: an expired certificate fails and says how long ago" test_cert_expired
+t "check: a certificate that expired hours ago says less than a day ago" test_cert_expired_hours_ago
+t "check: a certificate ending within the day says less than a day" test_cert_expires_within_a_day
 t "check: a certificate that cannot be read fails" test_cert_unreadable
 t "check: site and certificate failures are listed together" test_sites_and_certs_together
 t "check: comments and blank lines are skipped" test_comments_and_blank_lines_ignored
@@ -410,18 +451,17 @@ t "check: tabs and extra spaces between fields are fine" test_extra_spaces_and_t
 t "check: a line with only a name is reported, the rest still runs" test_line_without_address_is_reported_not_crashed
 t "check: a line with no status codes is reported" test_line_without_codes_is_reported
 t "check: a certs.txt line with extra words is reported" test_cert_line_with_extra_words_is_reported
-t "check: the last line is checked even without a final new line" test_last_line_without_newline_still_checked \
-  "BUG: 'while read' drops a last line that has no final new line, so that check or host is silently skipped"
-t "check: checks.txt/certs.txt saved with Windows line endings still work" test_windows_line_endings_in_checks \
-  "BUG: a trailing CR stays on the last field, so 200 never matches and every certificate host is unreadable"
+t "check: the last line is checked even without a final new line" test_last_line_without_newline_still_checked
+t "check: checks.txt/certs.txt saved with Windows line endings still work" test_windows_line_endings_in_checks
+t "check: Windows line endings and no final new line together" test_windows_line_endings_and_no_final_newline
 t "check: empty checks.txt and certs.txt pass" test_empty_files_pass
 t "check: the repository's own checks.txt and certs.txt are read correctly" test_repo_checks_and_certs_parse
 t "alert: down and no open issue opens one titled with the failures" test_alert_opens_issue_when_down_and_none_open
 t "alert: still down with the same failures sends nothing" test_alert_quiet_when_same_failures_already_reported
 t "alert: same failures as the last comment sends nothing" test_alert_quiet_when_last_comment_has_same_failures
 t "alert: a changed list of failures adds one comment" test_alert_comments_when_failures_change
-t "alert: a new failure whose name is part of the old one still adds a comment" test_alert_comments_when_failure_name_is_part_of_old_one \
-  "BUG: alert.sh compares with grep -F (substring), so 'docs' is taken as already reported inside 'docs-content'"
+t "alert: a new failure whose name is part of the old one still adds a comment" test_alert_comments_when_failure_name_is_part_of_old_one
+t "alert: a shorter list of failures still adds a comment" test_alert_comments_when_fewer_failures_than_reported
 t "alert: back up with an open issue closes it with a note" test_alert_closes_open_issue_when_up
 t "alert: up and no open issue sends nothing" test_alert_silent_when_up_and_nothing_open
 t "alert: FAILED not set counts as up" test_alert_treats_missing_failed_as_up

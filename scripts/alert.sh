@@ -13,7 +13,10 @@ if [ "${FAILED:-false}" = true ]; then
     gh issue create --label outage --title "Down: ${summary% }" --body-file "$REPORT"
   else
     last="$(gh issue view "$open" --json title,comments --jq '[.title] + [.comments[].body] | last')"
-    if ! printf '%s' "$last" | grep -qF -- "${summary% }"; then
+    # The names last reported: first line of the title ("Down: a b") or of our last comment ("Now failing: a b").
+    # Compared as the whole list, so "docs" is not taken as already reported inside "docs-content".
+    reported="${last%%$'\n'*}"; reported="${reported%$'\r'}"; reported="${reported#Down: }"; reported="${reported#Now failing: }"
+    if [ "$reported" != "${summary% }" ]; then
       gh issue comment "$open" --body "$(printf 'Now failing: %s\n\n%s' "${summary% }" "$(cat "$REPORT")")"
     fi
   fi
