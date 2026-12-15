@@ -1,0 +1,4 @@
+#!/usr/bin/env bash
+# Fake date for the tests: "now" is always $FAKE_NOW (seconds since 1970); "date -d <text>" is passed to the real date.
+for a in "$@"; do case "$a" in -d|--date|--date=*) exec "$REAL_DATE" "$@" ;; esac; done
+exec "$REAL_DATE" -d "@$FAKE_NOW" "$@"

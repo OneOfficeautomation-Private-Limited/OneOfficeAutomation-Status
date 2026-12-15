@@ -1,0 +1,13 @@
+#!/usr/bin/env bash
+# Fake GitHub CLI for the tests: posts nothing anywhere. Every call is written to $FAKE_DIR/gh.log, one line per call,
+# arguments separated by " | " (new lines inside an argument shown as \n).
+line=""
+for a in "$@"; do a="${a//$'\n'/\\n}"; line="${line:+$line | }$a"; done
+printf '%s\n' "$line" >> "$FAKE_DIR/gh.log"
+case "${1:-} ${2:-}" in
+  "label create") exit "${FAKE_GH_LABEL_RC:-0}" ;;
+  "issue list") [ -z "${FAKE_GH_OPEN:-}" ] || printf '%s\n' "$FAKE_GH_OPEN" ;;
+  "issue view") printf '%s\n' "${FAKE_GH_LAST:-}" ;;
+  "issue create") echo "https://github.invalid/fake/issues/1" ;;
+esac
+exit 0
